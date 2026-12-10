@@ -44,6 +44,7 @@ DRY = 16
 VINE = 17
 COBBLE = 18
 PALE = 19
+ACACIA = 20
 
 MAT_RGB = {
     EMPTY: None,
@@ -66,6 +67,7 @@ MAT_RGB = {
     VINE: (88, 132, 78),
     COBBLE: (110, 110, 110),
     PALE: (222, 228, 236),
+    ACACIA: (112, 142, 56),
 }
 
 # how each material is drawn
@@ -75,6 +77,7 @@ MAT_CH = {
     LEAVES: "\u2593", SPRUCE: "\u2593", CACTUS: "\u2588", CHERRY: "\u2593",
     TERRA: "\u2593", TERRA2: "\u2592", SWAMP: "\u2593", WATER: "\u2591",
     DRY: "\u2593", VINE: "\u2502", COBBLE: "\u2592", PALE: "\u2592",
+    ACACIA: "\u2593",
 }
 
 
@@ -124,14 +127,20 @@ def _spruce(grid, x, top, rng):
 
 
 def _acacia(grid, x, top, rng):
-    """Bent trunk, wide flat crown pushed off to one side — the acacia silhouette."""
-    th = rng.randint(2, 3)
+    """Short trunk that forks at the top, both branches leaning out to the sides."""
+    th = rng.randint(1, 2)
     _rect(grid, x, top - th, 1, th, WOOD)
-    _rect(grid, x - 1, top - th - 1, 1, 1, WOOD)      # the lean
-    _rect(grid, x - 2, top - th - 2, 1, 1, WOOD)
-    cy = top - th - 3
-    _rect(grid, x - 6, cy, 9, 1, LEAVES)              # broad umbrella
-    _rect(grid, x - 5, cy - 1, 7, 1, LEAVES)
+    fork = top - th - 1
+    _rect(grid, x - 1, fork, 1, 1, WOOD)              # split, one block each way
+    _rect(grid, x + 1, fork, 1, 1, WOOD)
+    tip = fork - 1
+    _rect(grid, x - 2, tip, 1, 1, WOOD)               # and one more out on each side
+    _rect(grid, x + 2, tip, 1, 1, WOOD)
+    cy = tip - 1
+    _rect(grid, x - 5, cy, 4, 1, ACACIA)              # flat crown over each branch
+    _rect(grid, x + 2, cy, 4, 1, ACACIA)
+    _rect(grid, x - 4, cy - 1, 3, 1, ACACIA)
+    _rect(grid, x + 2, cy - 1, 3, 1, ACACIA)
 
 
 def _cactus(grid, x, top, rng):
@@ -152,12 +161,15 @@ def _vine(grid, x, top, rng):
     _rect(grid, x, top - 1 - h, 1, h, VINE)
 
 
-def _hang(grid, x, y0, y1):
-    """A vine hanging straight down between two rows."""
+def _hang(grid, x, y0, y1, surface):
+    """A vine hanging straight down; it stops at the surface, never over water."""
     width = len(grid[0])
     if not (0 <= x < width):
         return
+    y1 = min(y1, surface - 1)
     for y in range(max(0, y0), min(len(grid), y1 + 1)):
+        if grid[y][x] == WATER:
+            break
         grid[y][x] = VINE
 
 
@@ -187,7 +199,7 @@ def _jungle(g, x, top, rng):
     _oak(g, x, top, rng, trunk_h=th)
     for dx in (-2, 2):
         if rng.random() < 0.7:
-            _hang(g, x + dx, top - th + 1, top - th + rng.randint(1, 3))
+            _hang(g, x + dx, top - th + 1, top - th + rng.randint(1, 3), top)
 
 
 def _swamp_tree(g, x, top, rng):
@@ -195,11 +207,20 @@ def _swamp_tree(g, x, top, rng):
     _oak(g, x, top, rng, trunk_h=th)
     for dx in (-2, 2):
         if rng.random() < 0.7:
-            _hang(g, x + dx, top - th + 1, top - th + rng.randint(1, 3))
+            _hang(g, x + dx, top - th + 1, top - th + rng.randint(1, 3), top)
 
 
-DECOR = {"jungle": _jungle, "cherry": lambda g, x, t, r: _oak(g, x, t, r, leaf=CHERRY),
-         "swamp": _swamp_tree}
+def _cherry(g, x, top, rng):
+    _oak(g, x, top, rng, leaf=CHERRY)
+
+
+DECOR = {"jungle": _jungle, "cherry": _cherry, "swamp": _swamp_tree}
+
+# 每种装饰往左右最远伸几列：留够边距，树冠才不会被段边界切掉
+DECOR_MARGIN = {
+    _oak: 4, _spruce: 4, _ice_spike: 3, _cactus: 2, _deadbush: 2,
+    _acacia: 7, _jungle: 4, _swamp_tree: 4, _cherry: 4,
+}
 
 
 # ---- 地形高度 -------------------------------------------------------------
@@ -350,8 +371,9 @@ def _make(name, spec, seed, heights):
         if isinstance(decor, str):
             decor = DECOR[decor]
         gmin, gmax = spec.get("gap", (4, 8))
-        x = rng.randint(1, 4)
-        while x < BIOME_W - 3:
+        margin = DECOR_MARGIN.get(decor, 3)
+        x = rng.randint(margin, margin + 3)
+        while x <= BIOME_W - 1 - margin:
             decor(grid, x, tops[x], rng)
             x += rng.randint(gmin, gmax)
     return grid
