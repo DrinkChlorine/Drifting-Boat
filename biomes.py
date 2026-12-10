@@ -127,21 +127,17 @@ def _spruce(grid, x, top, rng):
 
 
 def _acacia(grid, x, top, rng):
-    """Short trunk that leans one way, flat crown pushed out over that side."""
-    th = rng.randint(1, 2)
-    _rect(grid, x, top - th, 1, th, WOOD)
-    side = rng.choice((-1, 1))                        # this tree leans left or right
-    lean = top - th - 1
-    _rect(grid, x + side, lean, 1, 1, WOOD)
-    tip = lean - 1
-    _rect(grid, x + side * 2, tip, 1, 1, WOOD)
-    cy = tip - 1
-    if side < 0:
-        _rect(grid, x - 6, cy, 7, 1, ACACIA)          # broad umbrella, off to the left
-        _rect(grid, x - 5, cy - 1, 5, 1, ACACIA)
-    else:
-        _rect(grid, x, cy, 7, 1, ACACIA)              # ... or off to the right
-        _rect(grid, x + 1, cy - 1, 5, 1, ACACIA)
+    """Short trunk that bends one way, with a flat canopy over the bend."""
+    th = rng.randint(2, 3)
+    _rect(grid, x, top - th, 1, th, WOOD)             # upright part
+    side = rng.choice((-1, 1))                        # this tree bends left or right
+    bend = top - th - 1
+    _rect(grid, x, bend, 1, 1, WOOD)                  # solid corner, not a diagonal gap
+    _rect(grid, x + side, bend, 1, 1, WOOD)
+    cx = x + side
+    cy = bend - 1
+    _rect(grid, cx - 3, cy, 7, 1, ACACIA)             # flat umbrella over the bend
+    _rect(grid, cx - 2, cy - 1, 5, 1, ACACIA)
 
 
 def _cactus(grid, x, top, rng):
@@ -220,7 +216,7 @@ DECOR = {"jungle": _jungle, "cherry": _cherry, "swamp": _swamp_tree}
 # 每种装饰往左右最远伸几列：留够边距，树冠才不会被段边界切掉
 DECOR_MARGIN = {
     _oak: 4, _spruce: 4, _ice_spike: 3, _cactus: 2, _deadbush: 2,
-    _acacia: 8, _jungle: 4, _swamp_tree: 4, _cherry: 4,
+    _acacia: 6, _jungle: 4, _swamp_tree: 4, _cherry: 4,
 }
 
 
