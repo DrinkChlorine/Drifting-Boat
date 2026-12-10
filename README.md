@@ -7,6 +7,10 @@ biomes slide past, with a day/night cycle running every 20 minutes.
 
 80×24 characters, 24-bit colour, redrawn in place every frame.
 
+## Screenshot
+
+![Drift](docs/preview.png)
+
 ## Run
 
 ```
