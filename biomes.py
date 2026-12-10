@@ -127,20 +127,21 @@ def _spruce(grid, x, top, rng):
 
 
 def _acacia(grid, x, top, rng):
-    """Short trunk that forks at the top, both branches leaning out to the sides."""
+    """Short trunk that leans one way, flat crown pushed out over that side."""
     th = rng.randint(1, 2)
     _rect(grid, x, top - th, 1, th, WOOD)
-    fork = top - th - 1
-    _rect(grid, x - 1, fork, 1, 1, WOOD)              # split, one block each way
-    _rect(grid, x + 1, fork, 1, 1, WOOD)
-    tip = fork - 1
-    _rect(grid, x - 2, tip, 1, 1, WOOD)               # and one more out on each side
-    _rect(grid, x + 2, tip, 1, 1, WOOD)
+    side = rng.choice((-1, 1))                        # this tree leans left or right
+    lean = top - th - 1
+    _rect(grid, x + side, lean, 1, 1, WOOD)
+    tip = lean - 1
+    _rect(grid, x + side * 2, tip, 1, 1, WOOD)
     cy = tip - 1
-    _rect(grid, x - 5, cy, 4, 1, ACACIA)              # flat crown over each branch
-    _rect(grid, x + 2, cy, 4, 1, ACACIA)
-    _rect(grid, x - 4, cy - 1, 3, 1, ACACIA)
-    _rect(grid, x + 2, cy - 1, 3, 1, ACACIA)
+    if side < 0:
+        _rect(grid, x - 6, cy, 7, 1, ACACIA)          # broad umbrella, off to the left
+        _rect(grid, x - 5, cy - 1, 5, 1, ACACIA)
+    else:
+        _rect(grid, x, cy, 7, 1, ACACIA)              # ... or off to the right
+        _rect(grid, x + 1, cy - 1, 5, 1, ACACIA)
 
 
 def _cactus(grid, x, top, rng):
@@ -219,7 +220,7 @@ DECOR = {"jungle": _jungle, "cherry": _cherry, "swamp": _swamp_tree}
 # 每种装饰往左右最远伸几列：留够边距，树冠才不会被段边界切掉
 DECOR_MARGIN = {
     _oak: 4, _spruce: 4, _ice_spike: 3, _cactus: 2, _deadbush: 2,
-    _acacia: 7, _jungle: 4, _swamp_tree: 4, _cherry: 4,
+    _acacia: 8, _jungle: 4, _swamp_tree: 4, _cherry: 4,
 }
 
 
