@@ -132,7 +132,6 @@ def _acacia(grid, x, top, rng):
     _rect(grid, x, top - th, 1, th, WOOD)             # upright part
     side = rng.choice((-1, 1))                        # this tree bends left or right
     bend = top - th - 1
-    _rect(grid, x, bend, 1, 1, WOOD)                  # solid corner, not a diagonal gap
     _rect(grid, x + side, bend, 1, 1, WOOD)
     cx = x + side
     cy = bend - 1
