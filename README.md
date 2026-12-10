@@ -49,7 +49,10 @@ It also runs fine with no audio at all, just silent.
 | --- | --- |
 | `p` | pause |
 | `l` | single-track repeat (on by default) |
-| `q` | hold for 0.45s to quit |
+| `q` | quit |
+
+These only respond while the window has focus. A background window receives
+nothing, so typing `p` in another app will not pause the boat.
 
 ## Terrain
 
@@ -89,7 +92,7 @@ not a block-for-block copy.
 | `world.py` | day clock, sky and light keyframes, sun/moon arc, sea state |
 | `biomes.py` | materials, trees and cacti, noise classifier, strip baking |
 | `scenes.py` | sky gradient, sun, shoreline, ripples, boat and wake |
-| `requirements.txt` | just_playback, keyboard |
+| `requirements.txt` | just_playback (audio only) |
 
 ## Misc
 

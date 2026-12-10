@@ -1,2 +1,1 @@
 just_playback
-keyboard

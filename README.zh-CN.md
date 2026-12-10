@@ -48,7 +48,9 @@ ffmpeg -i in.m4a -ac 2 -ar 44100 -c:a libmp3lame -b:a 128k media/bgm.mp3
 | --- | ----------- |
 | `p` | 暂停          |
 | `l` | 单曲循环开关（默认开） |
-| `q` | 按住 0.45 秒退出 |
+| `q` | 退出 |
+
+只在窗口位于前台时响应。窗口在后台时收不到任何按键，在别处打 `p` 不会把船停住。
 
 ## 地形
 
@@ -79,7 +81,7 @@ python drift.py --seed 1002
 | `world.py`         | 天时钟、天空跟光照关键帧、日月轨迹、海面状态 |
 | `biomes.py`        | 材质、树和仙人掌的装饰、噪声分类、条带烘焙  |
 | `scenes.py`        | 天空渐变、太阳、海岸线、波纹、船和尾迹    |
-| `requirements.txt` | just_playback、keyboard |
+| `requirements.txt` | just_playback（仅音频用） |
 
 ## 其它
 

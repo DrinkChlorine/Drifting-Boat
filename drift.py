@@ -49,13 +49,71 @@ def start_offset():
     return ((hour - 6.0) % 24.0) / 24.0 * DAY_SECONDS
 
 
+# ---- keys ----------------------------------------------------------------
+# Only this console's own input queue is read, so a window without focus
+# never gets a key press: nothing happens while the app is in the background.
+
+def _read_keys_nt():
+    import msvcrt
+    out = []
+    try:
+        while msvcrt.kbhit():
+            ch = msvcrt.getwch()
+            if ch in ("\\x00", "\\xe0") and msvcrt.kbhit():
+                msvcrt.getwch()          # arrow keys: eat the scan code
+                continue
+            out.append(ch.lower())
+    except Exception:
+        return []
+    return out
+
+
+def _read_keys_posix():
+    import select
+    out = []
+    try:
+        if os.tcgetpgrp(0) != os.getpgrp():
+            return out
+    except Exception:
+        pass
+    while select.select([sys.stdin], [], [], 0)[0]:
+        ch = sys.stdin.read(1)
+        if not ch:
+            break
+        out.append(ch.lower())
+    return out
+
+
+read_keys = _read_keys_nt if os.name == "nt" else _read_keys_posix
+
+
+def enter_key_mode():
+    """cbreak on POSIX so single keys arrive without pressing Enter."""
+    if os.name == "nt":
+        return None
+    try:
+        import termios
+        import tty
+        fd = sys.stdin.fileno()
+        old = termios.tcgetattr(fd)
+        tty.setcbreak(fd)
+        return old
+    except Exception:
+        return None
+
+
+def leave_key_mode(old):
+    if old is None:
+        return
+    import termios
+    try:
+        termios.tcsetattr(sys.stdin.fileno(), termios.TCSADRAIN, old)
+    except Exception:
+        pass
+
+
 def main():
     setup_console()
-    try:
-        import keyboard
-        has_keys = True
-    except Exception:
-        has_keys = False
 
     path = find_media()
     playback = None
@@ -76,15 +134,14 @@ def main():
     clear_screen()
     sys.stdout.write(HOME)
     print("Drift - 20 分钟一天，从当前时刻开始")
-    print("p 暂停   l 单曲循环   按住 q 退出")
-    print("\nworld seed %d   (rerun with --seed %d for this one)" % (strip.seed, strip.seed))
+    print("p 暂停   l 单曲循环   q 退出   （窗口在前台时才响应）")
+    print("\n世界种子 %d（重跑时加 --seed %d）" % (strip.seed, strip.seed))
     if playback is None:
         print("\n[无音频] 把 bgm.mp3 放进 media/ 即可")
     time.sleep(2.6)
 
-    loop = True
     if playback is not None:
-        playback.loop_at_end(loop)
+        playback.loop_at_end(True)
         playback.play()
 
     canvas = Canvas(80, 24)
@@ -95,10 +152,10 @@ def main():
 
     offset = start_offset()
     elapsed = 0.0
-    paused = False
     last = time.time()
-    quit_hold = 0.0
-    flag = {}
+    paused = False
+    loop = True
+    old_term = enter_key_mode()
 
     try:
         while True:
@@ -111,32 +168,24 @@ def main():
             t_day = (offset + elapsed) % DAY_SECONDS
             world.step(elapsed, dt if not paused else 0.0, strip.width)
 
-            if has_keys:
-                try:
-                    if keyboard.is_pressed("q"):
-                        quit_hold += dt
-                        if quit_hold >= 0.45:
-                            break
-                    else:
-                        quit_hold = 0.0
-
-                    if keyboard.is_pressed("p") and not flag.get("p"):
-                        flag["p"] = True
-                        paused = not paused
-                        if playback is not None:
-                            playback.resume() if playback.paused else playback.pause()
-                    elif not keyboard.is_pressed("p"):
-                        flag["p"] = False
-
-                    if keyboard.is_pressed("l") and not flag.get("l"):
-                        flag["l"] = True
-                        loop = not loop
-                        if playback is not None:
-                            playback.loop_at_end(loop)
-                    elif not keyboard.is_pressed("l"):
-                        flag["l"] = False
-                except Exception:
-                    has_keys = False
+            quitting = False
+            for key in read_keys():
+                if key == "q":
+                    quitting = True
+                    break
+                if key == "p":
+                    paused = not paused
+                    if playback is not None:
+                        if paused:
+                            playback.pause()
+                        else:
+                            playback.resume()
+                elif key == "l":
+                    loop = not loop
+                    if playback is not None:
+                        playback.loop_at_end(loop)
+            if quitting:
+                break
 
             scenes.render_frame(canvas, world, strip, t_day)
             sys.stdout.write(canvas.frame())
@@ -148,6 +197,7 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
+        leave_key_mode(old_term)
         sys.stdout.write(SHOW_CURSOR + CLEAR + HOME)
         sys.stdout.flush()
         if playback is not None:
