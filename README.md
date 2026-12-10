@@ -17,7 +17,11 @@ biomes slide past, with a day/night cycle running every 20 minutes.
 run.bat
 ```
 
-or `python drift.py`.
+or
+
+```
+python drift.py
+```
 
 ## Clock
 

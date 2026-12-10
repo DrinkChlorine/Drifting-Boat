@@ -18,7 +18,11 @@
 run.bat
 ```
 
-或者 `python drift.py`。
+或者
+
+```
+python drift.py
+```
 
 ## 时钟
 
