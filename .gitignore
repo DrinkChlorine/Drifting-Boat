@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+*.pyc
+_snaps/
+
+# 音乐不放仓库：自己放 media/bgm.mp3
+media/

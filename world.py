@@ -1,0 +1,151 @@
+# Drift
+# Copyright (C) 2026 DrinkChlorine
+#
+# This program is free software: you can redistribute it and/or modify
+# it under the terms of the GNU General Public License as published by
+# the Free Software Foundation, either version 3 of the License, or
+# (at your option) any later version.
+#
+# This program is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+# GNU General Public License for more details.
+#
+# You should have received a copy of the GNU General Public License
+# along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+"""Day clock, sky palette, sea state and the things that drift past."""
+import math
+import random
+
+from engine import clamp, lerp
+
+DAY_SECONDS = 1200.0      # 一天 20 分钟
+SEA_TOP = 15              # first row of water
+HORIZON = 14              # the row the land stands on
+
+# (hour, zenith rgb, horizon rgb)
+SKY = [
+    (0.0, (5, 8, 26), (12, 16, 40)),
+    (4.0, (6, 9, 30), (18, 20, 48)),
+    (5.0, (14, 14, 42), (60, 45, 72)),
+    (6.0, (40, 48, 96), (205, 112, 78)),
+    (7.0, (62, 104, 172), (186, 164, 168)),
+    (9.0, (72, 132, 212), (152, 192, 226)),
+    (12.0, (80, 150, 232), (172, 206, 236)),
+    (15.0, (76, 142, 218), (166, 198, 228)),
+    (17.0, (66, 112, 182), (214, 152, 112)),
+    (18.0, (46, 62, 112), (232, 112, 62)),
+    (19.0, (20, 26, 62), (122, 62, 62)),
+    (20.0, (8, 10, 34), (32, 26, 56)),
+    (22.0, (5, 7, 26), (12, 14, 38)),
+    (24.0, (5, 8, 26), (12, 16, 40)),
+]
+
+# (hour, brightness, tint)
+LIGHT = [
+    (0.0, 0.19, (0.62, 0.70, 1.00)),
+    (5.0, 0.20, (0.75, 0.72, 0.95)),
+    (6.0, 0.55, (1.10, 0.86, 0.78)),
+    (7.0, 0.88, (1.02, 0.98, 0.96)),
+    (9.0, 1.00, (1.00, 1.00, 1.00)),
+    (15.0, 1.00, (1.00, 1.00, 1.00)),
+    (17.0, 0.92, (1.06, 0.96, 0.90)),
+    (18.0, 0.62, (1.18, 0.82, 0.70)),
+    (19.0, 0.36, (0.95, 0.78, 0.86)),
+    (20.0, 0.22, (0.72, 0.74, 0.98)),
+    (24.0, 0.19, (0.62, 0.70, 1.00)),
+]
+
+
+def _bracket(table, hour):
+    """Return (a, b, k) for a wrapped hourly table."""
+    hour = hour % 24.0
+    prev = table[-1]
+    for point in table:
+        if hour < point[0]:
+            span = point[0] - prev[0]
+            k = 0.0 if span <= 0 else (hour - prev[0]) / span
+            return prev, point, k
+        prev = point
+    return table[-2], table[-1], 1.0
+
+
+def sky_at(hour):
+    a, b, k = _bracket(SKY, hour)
+    zen = tuple(lerp(a[1][i], b[1][i], k) for i in range(3))
+    hor = tuple(lerp(a[2][i], b[2][i], k) for i in range(3))
+    return zen, hor
+
+
+def light_at(hour):
+    a, b, k = _bracket(LIGHT, hour)
+    level = lerp(a[1], b[1], k)
+    tint = tuple(lerp(a[2][i], b[2][i], k) for i in range(3))
+    return level, tint
+
+
+def hour_of(t_day):
+    """t_day: seconds into the 20 minute cycle; 0 == 06:00."""
+    return (6.0 + (t_day / DAY_SECONDS) * 24.0) % 24.0
+
+
+def sun_pos(t_day, w, h):
+    """Square sun by day, square moon by night. Returns (x, y, is_sun, up)."""
+    u = (t_day % DAY_SECONDS) / DAY_SECONDS          # 0 = sunrise
+    if u < 0.5:
+        p = u * 2.0
+        is_sun = True
+    else:
+        p = (u - 0.5) * 2.0
+        is_sun = False
+    x = lerp(-6.0, w + 6.0, p)
+    y = HORIZON - 1.0 - math.sin(math.pi * p) * 11.0
+    up = math.sin(math.pi * p) > -0.05
+    return x, y, is_sun, up
+
+
+class Star:
+    __slots__ = ("x", "y", "phase", "mag", "speed")
+
+    def __init__(self, rng, w, h):
+        self.x = rng.uniform(0, w)
+        self.y = rng.uniform(0, h - 4)
+        self.phase = rng.uniform(0, math.tau)
+        self.mag = rng.random() ** 2.0 * 0.9 + 0.1
+        self.speed = rng.uniform(0.5, 2.0)
+
+
+class Cloud:
+    __slots__ = ("x", "y", "w", "h", "speed")
+
+    def __init__(self, rng, w):
+        self.w = rng.randint(5, 13)
+        self.h = rng.choice((1, 2))
+        self.x = rng.uniform(-self.w, w)
+        self.y = rng.randint(1, 7)
+        self.speed = rng.uniform(0.35, 0.9)
+
+
+class World:
+    def __init__(self, w=80, h=24, seed=1190):
+        self.w = w
+        self.h = h
+        self.rng = random.Random(seed)
+        self.stars = [Star(self.rng, w, h) for _ in range(90)]
+        self.clouds = [Cloud(self.rng, w) for _ in range(5)]
+        self.scroll = 0.0
+        self.t = 0.0
+        self.bob = 0.0
+        self.scroll_speed = 2.4
+
+    def step(self, t, dt, strip_width):
+        self.t = t
+        self.scroll = (self.scroll + self.scroll_speed * dt) % strip_width
+        self.bob += dt
+
+        for cl in self.clouds:
+            cl.x += cl.speed * dt
+            if cl.x > self.w + 2:
+                cl.x = -cl.w - self.rng.uniform(0, 10)
+                cl.y = self.rng.randint(1, 7)
