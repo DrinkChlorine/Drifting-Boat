@@ -141,18 +141,26 @@ def disp_width(text):
 
 
 def day_label(day_len):
-    """Short label for the current cycle length."""
+    """Cycle length as a (english, chinese) pair, one language per string.
+
+    Both halves previously carried both languages in a single string, which
+    leaked Chinese into the English block. Each string now holds only its own
+    language.
+    """
     if day_len >= DAY_REAL - 1.0:
-        return ("24 h / 24 \u5c0f\u65f6", "24 h / \u5b9e\u65f6")
-    return ("%d min / %d \u5206\u949f" % (round(day_len / 60.0), round(day_len / 60.0)),
-            "20 min / 20 \u5206\u949f")
+        return "24 h", "24 \u5c0f\u65f6"
+    minutes = round(day_len / 60.0)
+    return "%d min" % minutes, "%d \u5206\u949f" % minutes
 
 
 def intro_lines(seed, day_len, silent, cols=81):
-    """Startup banner: English line above its Chinese counterpart.
+    """Startup banner: the English block first, then the Chinese block.
 
-    Each entry is (english, chinese); a blank string leaves that row empty.
-    Lines are checked against `cols` so the banner never wraps.
+    Each entry is (english, chinese); an empty string means that language has
+    no text on this row. Lines are checked against `cols` so the banner never
+    wraps. The two blocks are emitted separately and separated by one blank
+    row, rather than interleaved line by line, so each language reads as a
+    continuous passage.
     """
     label = day_label(day_len)[0]
     rows = [
@@ -175,11 +183,12 @@ def intro_lines(seed, day_len, silent, cols=81):
         rows.append(("  No audio. Drop bgm.mp3 into media/ to play music.",
                      "  \u65e0\u97f3\u9891\u3002\u628a bgm.mp3 \u653e\u8fdb media/ \u5373\u53ef\u64ad\u653e"))
 
-    out = []
-    for en, zh in rows:
-        for line in (en, zh):
-            if line:
-                out.append(line)
+    en_lines = [en for en, _zh in rows if en]
+    zh_lines = [zh for _en, zh in rows if zh]
+    out = list(en_lines)
+    if en_lines and zh_lines:
+        out.append("")            # single blank row between the two blocks
+    out.extend(zh_lines)
     return out
 
 
@@ -215,7 +224,10 @@ def main():
 
     width, height = terminal_size()
     canvas = Canvas(width, height)
-    world = World()
+    # World must receive the real terminal size. The default constructor is
+    # 80x24, which would confine star x-coordinates and cloud wrap points to
+    # the first 80 columns, leaving the right side of a wide window empty.
+    world = World(width, height)
 
     sys.stdout.write(CLEAR + HIDE_CURSOR)
     sys.stdout.flush()
@@ -277,6 +289,10 @@ def main():
                 if terminal_size() != (canvas.w, canvas.h):
                     width, height = terminal_size()
                     canvas = Canvas(width, height)
+                    # The world must follow the new bounds as well, otherwise
+                    # star x-coordinates and cloud wrap points stay at the old
+                    # width. Previously only the canvas was rebuilt.
+                    world.resize(width, height)
                     sys.stdout.write(CLEAR)
 
             scenes.render_frame(canvas, world, strip, t_day, day_len)
