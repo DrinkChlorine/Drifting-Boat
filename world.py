@@ -20,7 +20,8 @@ import random
 
 from engine import clamp, lerp
 
-DAY_SECONDS = 1200.0      # 一天 20 分钟
+DAY_SECONDS = 1200.0      # 一天 20 分钟（快）
+DAY_REAL = 86400.0        # 一天 24 小时（实时）
 SEA_TOP = 15              # first row of water
 HORIZON = 14              # the row the land stands on
 
@@ -85,14 +86,14 @@ def light_at(hour):
     return level, tint
 
 
-def hour_of(t_day):
-    """t_day: seconds into the 20 minute cycle; 0 == 06:00."""
-    return (6.0 + (t_day / DAY_SECONDS) * 24.0) % 24.0
+def hour_of(t_day, day_len=DAY_SECONDS):
+    """t_day: seconds into the cycle; 0 == 06:00."""
+    return (6.0 + (t_day / day_len) * 24.0) % 24.0
 
 
-def sun_pos(t_day, w, h):
+def sun_pos(t_day, w, h, day_len=DAY_SECONDS):
     """Square sun by day, square moon by night. Returns (x, y, is_sun, up)."""
-    u = (t_day % DAY_SECONDS) / DAY_SECONDS          # 0 = sunrise
+    u = (t_day % day_len) / day_len                  # 0 = sunrise
     if u < 0.5:
         p = u * 2.0
         is_sun = True
@@ -137,12 +138,22 @@ class World:
         self.scroll = 0.0
         self.t = 0.0
         self.bob = 0.0
+        self.heave = 0.0         # -1..1, vertical offset, eased toward a target
+        self.heave_target = 0.0
+        self.heave_next = 0.0    # time of the next target
         self.scroll_speed = 2.4
 
     def step(self, t, dt, strip_width):
         self.t = t
         self.scroll = (self.scroll + self.scroll_speed * dt) % strip_width
         self.bob += dt
+
+        # The swell is irregular: pick an unpredictable target now and then and
+        # ease toward it, rather than tracing a steady sine.
+        if self.bob >= self.heave_next and dt > 0.0:
+            self.heave_target = self.rng.uniform(-1.0, 1.0)
+            self.heave_next = self.bob + self.rng.uniform(1.1, 2.8)
+        self.heave += (self.heave_target - self.heave) * min(1.0, dt * 2.4)
 
         for cl in self.clouds:
             cl.x += cl.speed * dt

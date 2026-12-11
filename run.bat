@@ -2,13 +2,6 @@
 setlocal
 cd /d "%~dp0"
 
-where python >nul 2>&1
-if errorlevel 1 (
-    echo [!] Python not found in PATH. Install Python 3.9+ and try again.
-    pause
-    exit /b 1
-)
-
 if not exist ".venv\Scripts\python.exe" (
     echo [first run] creating venv and installing dependencies...
     python -m venv .venv
@@ -21,7 +14,8 @@ if not exist ".venv\Scripts\python.exe" (
     ".venv\Scripts\python.exe" -m pip install -q -r requirements.txt
 )
 
-rem canvas is 80x24, leave a little room for the border
+rem The canvas adapts to the terminal, so no fixed window size is needed.
+rem Classic conhost still honours this and opens at a sensible minimum.
 mode con cols=81 lines=26 >nul 2>&1
 
 ".venv\Scripts\python.exe" drift.py %*

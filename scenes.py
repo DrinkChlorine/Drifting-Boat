@@ -19,7 +19,7 @@ import math
 
 from biomes import EMPTY, MAT_RGB
 from engine import clamp, lerp
-from world import HORIZON, SEA_TOP, hour_of, light_at, sky_at, sun_pos
+from world import DAY_SECONDS, HORIZON, SEA_TOP, hour_of, light_at, sky_at, sun_pos
 
 
 def _mix(a, b, k):
@@ -83,8 +83,8 @@ def draw_clouds(c, w, light, hor):
                     c.put(x, y, "\u2588", col)
 
 
-def draw_sun(c, w, t_day, light, tint):
-    x, y, is_sun, up = sun_pos(t_day, c.w, c.h)
+def draw_sun(c, w, t_day, light, tint, day_len=DAY_SECONDS):
+    x, y, is_sun, up = sun_pos(t_day, c.w, c.h, day_len)
     if not up:
         return
     cx, cy = int(x), int(y)
@@ -167,8 +167,12 @@ HULL = (
 
 
 def draw_boat(c, w, light, tint):
-    bx = 34 + int(round(math.sin(w.bob * 0.55) * 0.7))
-    by = 17 + int(round(math.sin(w.bob * 1.15) * 0.55))
+    # Fore-and-aft sway stays a slow sine; the rise and fall is driven by
+    # World.heave, which eases toward irregular targets.
+    bx = 34 + int(round(math.sin(w.bob * 0.55) * 1.8))
+    by = 17 + int(round(w.heave * 1.1))
+    bx = max(0, min(c.w - len(HULL[0]), bx))
+    by = max(SEA_TOP, min(c.h - len(HULL), by))
     lit = 0.34 + 0.72 * light
     rim = _scale((178, 134, 86), lit, tint)
     hull = _scale((128, 94, 58), lit, tint)
@@ -193,8 +197,8 @@ def draw_boat(c, w, light, tint):
 
 # ---- frame ---------------------------------------------------------------
 
-def render_frame(c, w, strip, t_day):
-    hour = hour_of(t_day)
+def render_frame(c, w, strip, t_day, day_len=DAY_SECONDS):
+    hour = hour_of(t_day, day_len)
     zen, hor = sky_at(hour)
     light, tint = light_at(hour)
     haze = _mix(hor, (255, 255, 255), 0.15)
@@ -204,8 +208,8 @@ def render_frame(c, w, strip, t_day):
     draw_stars(c, w, light)
     draw_clouds(c, w, light, hor)
 
-    sun_x, _sun_y, _is_sun, sun_up = sun_pos(t_day, c.w, c.h)
-    draw_sun(c, w, t_day, light, tint)
+    sun_x, _sun_y, _is_sun, sun_up = sun_pos(t_day, c.w, c.h, day_len)
+    draw_sun(c, w, t_day, light, tint, day_len)
     draw_land(c, w, strip, light, tint, haze)
     draw_sea(c, w, light, tint, hor, sun_x, sun_up)
     draw_boat(c, w, light, tint)

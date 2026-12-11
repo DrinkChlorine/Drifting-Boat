@@ -18,14 +18,29 @@
 import os
 import sys
 import time
+import unicodedata
 
 import biomes
 import scenes
 from engine import Canvas, CLEAR, HIDE_CURSOR, HOME, SHOW_CURSOR, setup_console
-from world import DAY_SECONDS, World
+from world import DAY_REAL, DAY_SECONDS, World
 
 FPS = 30.0
 MEDIA = ("media/bgm.mp3", "media/bgm.wav")
+
+
+def terminal_size():
+    """Columns and rows of the attached terminal, minus one cell each way.
+
+    The spare column and row keep the renderer from writing into the last cell,
+    which makes some terminals scroll or wrap.
+    """
+    try:
+        size = os.get_terminal_size()
+        cols, rows = size.columns, size.lines
+    except OSError:
+        cols, rows = 81, 26
+    return max(40, cols - 1), max(18, rows - 1)
 
 
 def find_media():
@@ -42,11 +57,16 @@ def clear_screen():
         sys.stdout.write(CLEAR)
 
 
-def start_offset():
-    """Begin the day at whatever hour it actually is right now."""
+def real_progress():
+    """Position within the day matching the local wall clock (0 == 06:00)."""
     now = time.localtime()
     hour = now.tm_hour + now.tm_min / 60.0 + now.tm_sec / 3600.0
-    return ((hour - 6.0) % 24.0) / 24.0 * DAY_SECONDS
+    return ((hour - 6.0) % 24.0) / 24.0
+
+
+def start_offset():
+    """Begin the day at whatever hour it actually is right now."""
+    return real_progress() * DAY_SECONDS
 
 
 # ---- keys ----------------------------------------------------------------
@@ -112,6 +132,57 @@ def leave_key_mode(old):
         pass
 
 
+def disp_width(text):
+    """Terminal columns taken by `text` (CJK and fullwidth count as two)."""
+    total = 0
+    for ch in text:
+        total += 2 if unicodedata.east_asian_width(ch) in "WF" else 1
+    return total
+
+
+def day_label(day_len):
+    """Short label for the current cycle length."""
+    if day_len >= DAY_REAL - 1.0:
+        return ("24 h / 24 \u5c0f\u65f6", "24 h / \u5b9e\u65f6")
+    return ("%d min / %d \u5206\u949f" % (round(day_len / 60.0), round(day_len / 60.0)),
+            "20 min / 20 \u5206\u949f")
+
+
+def intro_lines(seed, day_len, silent, cols=81):
+    """Startup banner: English line above its Chinese counterpart.
+
+    Each entry is (english, chinese); a blank string leaves that row empty.
+    Lines are checked against `cols` so the banner never wraps.
+    """
+    label = day_label(day_len)[0]
+    rows = [
+        ("Drift", ""),
+        ("", ""),
+        ("  A wooden boat drifting along the coast, biomes sliding past.",
+         "  \u4e00\u53ea\u6728\u8239\u6d6e\u5728\u6d77\u9762\uff0c\u7fa4\u7cfb\u4ece\u65c1\u8fb9\u7f13\u7f13\u79fb\u8fc7"),
+        ("  One day lasts %s, starting from the current time." % label,
+         "  \u4e00\u5929 %s\uff0c\u4ece\u5f53\u524d\u65f6\u523b\u5f00\u59cb" % day_label(day_len)[1]),
+        ("", ""),
+        ("  p  pause      l  loop      t  time scale      q  quit",
+         "  p  \u6682\u505c       l  \u5355\u66f2\u5faa\u73af   t  \u5207\u6362\u65f6\u95f4\u500d\u901f   q  \u9000\u51fa"),
+        ("  Keys respond only while the window has focus.",
+         "  \u4ec5\u5f53\u7a97\u53e3\u4f4d\u4e8e\u524d\u53f0\u65f6\u54cd\u5e94\u6309\u952e"),
+        ("", ""),
+        ("  seed %d   (--seed %d to replay)" % (seed, seed),
+         "  \u4e16\u754c\u79cd\u5b50 %d\uff08\u52a0 --seed %d \u91cd\u8dd1\uff09" % (seed, seed)),
+    ]
+    if silent:
+        rows.append(("  No audio. Drop bgm.mp3 into media/ to play music.",
+                     "  \u65e0\u97f3\u9891\u3002\u628a bgm.mp3 \u653e\u8fdb media/ \u5373\u53ef\u64ad\u653e"))
+
+    out = []
+    for en, zh in rows:
+        for line in (en, zh):
+            if line:
+                out.append(line)
+    return out
+
+
 def main():
     setup_console()
 
@@ -130,32 +201,32 @@ def main():
     if "--seed" in sys.argv:
         seed = int(sys.argv[sys.argv.index("--seed") + 1])
     strip = biomes.Strip(seed)
+    day_len = DAY_SECONDS
 
     clear_screen()
     sys.stdout.write(HOME)
-    print("Drift - 20 分钟一天，从当前时刻开始")
-    print("p 暂停   l 单曲循环   q 退出   （窗口在前台时才响应）")
-    print("\n世界种子 %d（重跑时加 --seed %d）" % (strip.seed, strip.seed))
-    if playback is None:
-        print("\n[无音频] 把 bgm.mp3 放进 media/ 即可")
-    time.sleep(2.6)
+    for line in intro_lines(strip.seed, day_len, playback is None):
+        print(line)
+    time.sleep(3.0)
 
     if playback is not None:
         playback.loop_at_end(True)
         playback.play()
 
-    canvas = Canvas(80, 24)
+    width, height = terminal_size()
+    canvas = Canvas(width, height)
     world = World()
 
     sys.stdout.write(CLEAR + HIDE_CURSOR)
     sys.stdout.flush()
 
-    offset = start_offset()
+    progress = start_offset() / DAY_SECONDS      # 0..1 of one full day
     elapsed = 0.0
     last = time.time()
     paused = False
     loop = True
     old_term = enter_key_mode()
+    size_checked = 0.0
 
     try:
         while True:
@@ -164,8 +235,8 @@ def main():
             last = now
             if not paused:
                 elapsed += dt
+                progress = (progress + dt / day_len) % 1.0
 
-            t_day = (offset + elapsed) % DAY_SECONDS
             world.step(elapsed, dt if not paused else 0.0, strip.width)
 
             quitting = False
@@ -184,10 +255,31 @@ def main():
                     loop = not loop
                     if playback is not None:
                         playback.loop_at_end(loop)
+                elif key == "t":
+                    if day_len == DAY_SECONDS:
+                        day_len = DAY_REAL
+                        progress = real_progress()
+                    else:
+                        day_len = DAY_SECONDS
             if quitting:
                 break
 
-            scenes.render_frame(canvas, world, strip, t_day)
+            # A 24-hour day has to track the wall clock, so read it back rather
+            # than integrating: no drift, and a clock change is picked up at
+            # once. Computed after the keys so a scale change applies this frame.
+            if day_len >= DAY_REAL - 1.0:
+                progress = real_progress()
+            t_day = progress * day_len
+
+            # follow a window resize without restarting
+            if now - size_checked > 0.5:
+                size_checked = now
+                if terminal_size() != (canvas.w, canvas.h):
+                    width, height = terminal_size()
+                    canvas = Canvas(width, height)
+                    sys.stdout.write(CLEAR)
+
+            scenes.render_frame(canvas, world, strip, t_day, day_len)
             sys.stdout.write(canvas.frame())
             sys.stdout.flush()
 
